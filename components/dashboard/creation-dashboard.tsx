@@ -175,9 +175,11 @@ export default function CreationDashboard({
   email,
   credits,
   planUntil,
+  avatarUrl,
 }: {
   creations: CreationSummary[];
   email: string;
+  avatarUrl: string | null;
   credits: number;
   /** Set while the user is on the monthly plan (null = free plan). */
   planUntil: string | null;
@@ -305,9 +307,18 @@ export default function CreationDashboard({
               <motion.div
                 whileHover={{ rotate: [0, -12, 12, 0], scale: 1.1 }}
                 transition={{ duration: 0.5 }}
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F3E8E5] text-sm font-semibold uppercase text-[#9C7471]"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-[#F3E8E5] text-sm font-semibold uppercase text-[#9C7471]"
               >
-                {email.charAt(0) || "U"}
+                {avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarUrl}
+                    alt=""
+                    className="h-9 w-9 rounded-full object-cover"
+                  />
+                ) : (
+                  email.charAt(0) || "U"
+                )}
               </motion.div>
             </Link>
 

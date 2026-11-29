@@ -20,12 +20,20 @@ async function Dashboard() {
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) redirect("/login?next=/dashboard");
 
-  const [saved, account] = await Promise.all([listMyExperiences(), getAccount()]);
+  // getUser() reads the latest profile data, so a new photo shows up right away
+  const [{ data: userData }, saved, account] = await Promise.all([
+    supabase.auth.getUser(),
+    listMyExperiences(),
+    getAccount(),
+  ]);
 
+  const avatarUrl =
+    (userData.user?.user_metadata?.avatar_url as string | undefined) ?? null;
 
   return (
     <CreationDashboard
       email={(data.claims.email as string | undefined) ?? ""}
+      avatarUrl={avatarUrl}
       credits={account.credits}
       planUntil={account.isPro ? account.planUntil : null}
       creations={saved.map((e) => ({
