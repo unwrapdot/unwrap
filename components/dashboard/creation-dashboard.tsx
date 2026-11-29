@@ -179,7 +179,7 @@ export default function CreationDashboard({
   creations: CreationSummary[];
   email: string;
   credits: number;
-  /** Set while the user is on the monthly plan. */
+  /** Set while the user is on the monthly plan (null = free plan). */
   planUntil: string | null;
 }) {
   const router = useRouter();
@@ -187,6 +187,9 @@ export default function CreationDashboard({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+
+  // The page passes planUntil only when the user is Pro, so null = free plan
+  const isPro = planUntil !== null;
 
   const remove = (c: CreationSummary) => {
     const name = c.recipient || "this experience";
@@ -282,14 +285,31 @@ export default function CreationDashboard({
                 : `${credits} ${credits === 1 ? "credit" : "credits"}`}
             </span>
 
-            <motion.div
-              whileHover={{ rotate: [0, -12, 12, 0], scale: 1.1 }}
-              transition={{ duration: 0.5 }}
-              title={email}
-              className="flex h-9 w-9 cursor-default items-center justify-center rounded-full bg-[#F3E8E5] text-sm font-semibold uppercase text-[#9C7471]"
-            >
-              {email.charAt(0) || "U"}
-            </motion.div>
+            {/* FREE PLAN: show badge + upgrade button */}
+            {!isPro && (
+              <>
+                <span className="rounded-full bg-[#F4F0EB] px-3 py-1.5 text-[11px] font-semibold text-[#9B958E]">
+                  Free plan
+                </span>
+                <Link
+                  href="/upgrade"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#292724] px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-black"
+                >
+                  <Sparkles size={12} /> Unlock Premium
+                </Link>
+              </>
+            )}
+
+            {/* PROFILE ICON (links to /profile) */}
+            <Link href="/profile" aria-label="Your profile" title={email}>
+              <motion.div
+                whileHover={{ rotate: [0, -12, 12, 0], scale: 1.1 }}
+                transition={{ duration: 0.5 }}
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F3E8E5] text-sm font-semibold uppercase text-[#9C7471]"
+              >
+                {email.charAt(0) || "U"}
+              </motion.div>
+            </Link>
 
             <form action={signOut}>
               <button
@@ -340,6 +360,25 @@ export default function CreationDashboard({
                     {item.label}
                   </motion.a>
                 ))}
+
+                <Link
+                  href="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-lg px-3 py-3 text-sm text-[#625D57] hover:bg-[#F3F0EC]"
+                >
+                  Profile
+                </Link>
+
+                {!isPro && (
+                  <Link
+                    href="/upgrade"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="mt-1 inline-flex items-center gap-2 rounded-lg bg-[#292724] px-3 py-3 text-sm font-semibold text-white"
+                  >
+                    <Sparkles size={14} /> Unlock Premium
+                  </Link>
+                )}
+
                 <form action={signOut}>
                   <button
                     type="submit"
@@ -702,44 +741,44 @@ export default function CreationDashboard({
             </>
           ) : (
             <>
-          {/* EMPTY STATE */}
-          <motion.div
-            {...springIn(0.1, reduce)}
-            className="flex flex-col items-center justify-center rounded-[20px] border border-dashed border-[#E8E4DE] bg-white/70 px-6 py-14 text-center"
-          >
-            <motion.div
-              animate={
-                reduce ? undefined : { y: [0, -8, 0], rotate: [0, -6, 6, 0] }
-              }
-              transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-              className="mb-5 flex h-[58px] w-[58px] items-center justify-center rounded-full bg-[#F8F0ED] text-[#BF8987]"
-            >
-              <FolderHeart size={25} strokeWidth={1.5} />
-            </motion.div>
+              {/* EMPTY STATE */}
+              <motion.div
+                {...springIn(0.1, reduce)}
+                className="flex flex-col items-center justify-center rounded-[20px] border border-dashed border-[#E8E4DE] bg-white/70 px-6 py-14 text-center"
+              >
+                <motion.div
+                  animate={
+                    reduce ? undefined : { y: [0, -8, 0], rotate: [0, -6, 6, 0] }
+                  }
+                  transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+                  className="mb-5 flex h-[58px] w-[58px] items-center justify-center rounded-full bg-[#F8F0ED] text-[#BF8987]"
+                >
+                  <FolderHeart size={25} strokeWidth={1.5} />
+                </motion.div>
 
-            <h3 className="text-[16px] font-semibold md:text-[18px]">
-              <Reveal text="Your creations will live here." delay={0.2} />
-            </h3>
+                <h3 className="text-[16px] font-semibold md:text-[18px]">
+                  <Reveal text="Your creations will live here." delay={0.2} />
+                </h3>
 
-            <motion.p
-              initial={reduce ? false : { opacity: 0 }}
-              whileInView={{ opacity: 1 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.7, duration: 0.6 }}
-              className="mt-2 max-w-[310px] text-[12px] leading-6 text-[#9B958E]"
-            >
-              Every experience you create will be saved here, ready for you to
-              edit, preview, or share.
-            </motion.p>
+                <motion.p
+                  initial={reduce ? false : { opacity: 0 }}
+                  whileInView={{ opacity: 1 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: 0.7, duration: 0.6 }}
+                  className="mt-2 max-w-[310px] text-[12px] leading-6 text-[#9B958E]"
+                >
+                  Every experience you create will be saved here, ready for you to
+                  edit, preview, or share.
+                </motion.p>
 
-            <Link
-              href="/create/birthday"
-              className="mt-6 inline-flex items-center gap-2 text-[12px] font-semibold text-[#B77D80] transition hover:text-[#925E62]"
-            >
-              Create your first experience
-              <ArrowUpRight size={14} />
-            </Link>
-          </motion.div>
+                <Link
+                  href="/create/birthday"
+                  className="mt-6 inline-flex items-center gap-2 text-[12px] font-semibold text-[#B77D80] transition hover:text-[#925E62]"
+                >
+                  Create your first experience
+                  <ArrowUpRight size={14} />
+                </Link>
+              </motion.div>
             </>
           )}
         </section>
