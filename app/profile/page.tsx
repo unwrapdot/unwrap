@@ -1,10 +1,19 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAccount } from "@/lib/data/account";
 import ProfileForm from "@/components/profile/profile-form";
 import PlanBadge from "@/components/dashboard/plan-badge";
 
-export default async function ProfilePage() {
+export default function ProfilePage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#FCFBF9]" />}>
+      <Profile />
+    </Suspense>
+  );
+}
+
+async function Profile() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login?next=/profile");
