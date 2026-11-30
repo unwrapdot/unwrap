@@ -11,6 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export type PaymentRecord = {
   orderID: string;
+  captureID?: string;
   userId: string;
   planId: string;
   amount: string;
@@ -19,14 +20,49 @@ export type PaymentRecord = {
   credits: number;
 };
 
+export type StoredPayment = {
+  paypal_order_id: string;
+  user_id: string;
+  status: string;
+  amount: string;
+  refunded_at: string | null;
+};
+
+const PAYMENT_COLUMNS = "paypal_order_id, user_id, status, amount, refunded_at";
+
 export async function getPayment(orderID: string) {
   const { data, error } = await createAdminClient()
     .from("payments")
-    .select("paypal_order_id, user_id, status")
+    .select(PAYMENT_COLUMNS)
     .eq("paypal_order_id", orderID)
     .maybeSingle();
   if (error) throw error;
-  return data as { paypal_order_id: string; user_id: string; status: string } | null;
+  return data as StoredPayment | null;
+}
+
+/** Finds a payment by its PayPal capture id (refund events can point at the capture). */
+export async function getPaymentByCapture(captureID: string) {
+  const { data, error } = await createAdminClient()
+    .from("payments")
+    .select(PAYMENT_COLUMNS)
+    .eq("capture_id", captureID)
+    .maybeSingle();
+  if (error) throw error;
+  return data as StoredPayment | null;
+}
+
+/**
+ * Undoes a payment's Premium time and unspent credits (once). With revoke=false it only
+ * leaves a note on the payment, for partial refunds. Returns true if it revoked something.
+ */
+export async function reversePayment(orderID: string, reason: string, revoke: boolean) {
+  const { data, error } = await createAdminClient().rpc("reverse_payment", {
+    p_order: orderID,
+    p_reason: reason.slice(0, 200),
+    p_revoke: revoke,
+  });
+  if (error) throw error;
+  return data === true;
 }
 
 /** Saves a verified, captured order. Saving the same order twice does nothing. */
@@ -36,6 +72,7 @@ export async function recordPayment(p: PaymentRecord) {
     .upsert(
       {
         paypal_order_id: p.orderID,
+        capture_id: p.captureID ?? null,
         user_id: p.userId,
         plan_id: p.planId,
         amount: p.amount,

@@ -26,6 +26,9 @@ export async function POST(request: Request) {
       if (existing.user_id !== userId) {
         return NextResponse.json({ error: "This order belongs to another account." }, { status: 403 });
       }
+      if (existing.refunded_at) {
+        return NextResponse.json({ error: "This payment was refunded." }, { status: 409 });
+      }
       const until = await grantPayment(orderID);
       return NextResponse.json({ ok: true, planUntil: until });
     }
@@ -77,6 +80,7 @@ export async function POST(request: Request) {
     // Save the paid order FIRST, so it is never lost even if the grant fails
     await recordPayment({
       orderID,
+      captureID: typeof capture?.id === "string" ? capture.id : undefined,
       userId,
       planId: plan.id,
       amount: plan.price,
