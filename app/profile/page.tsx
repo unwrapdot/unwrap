@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, Crown, LogOut, Sparkles } from "lucide-react";
@@ -26,6 +27,7 @@ export default function ProfilePage() {
 }
 
 async function Profile() {
+  await connection(); // request-time page: never prerender (uses the current time)
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   const user = data.user;

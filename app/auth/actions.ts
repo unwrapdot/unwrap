@@ -14,6 +14,10 @@ async function getOrigin() {
   const fromEnv = process.env.NEXT_PUBLIC_SITE_URL;
   if (fromEnv) return fromEnv.replace(/\/$/, "");
 
+  // In production never trust the request's Host header: an attacker could make the
+  // emailed login links point to their own site. Set NEXT_PUBLIC_SITE_URL instead.
+  if (process.env.NODE_ENV === "production") return "";
+
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "http";

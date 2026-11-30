@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import CreationDashboard from "@/components/dashboard/creation-dashboard";
 import { getAccount } from "@/lib/data/account";
@@ -16,6 +17,7 @@ export default function DashboardPage() {
 }
 
 async function Dashboard() {
+  await connection(); // request-time page: never prerender (uses the current time)
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) redirect("/login?next=/dashboard");
