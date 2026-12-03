@@ -61,6 +61,21 @@ export async function POST(request: Request) {
     const [orderUser, planId] = String(capture?.custom_id ?? unit?.custom_id ?? "").split(":");
     const plan = getPlan(planId);
 
+    // PayPal took the money but is holding it (for example PENDING_REVIEW). Everything else
+    // checks out, so don't grant yet and don't call it an error: the webhook
+    // (PAYMENT.CAPTURE.COMPLETED) grants Premium automatically once PayPal clears the payment.
+    if (
+      data.status === "COMPLETED" &&
+      capture?.status === "PENDING" &&
+      plan &&
+      orderUser === userId &&
+      capture?.amount?.value === plan.price &&
+      capture?.amount?.currency_code === PREMIUM_CURRENCY
+    ) {
+      console.warn("PayPal payment pending:", orderID, capture?.status_details?.reason);
+      return NextResponse.json({ pending: true, orderID }, { status: 202 });
+    }
+
     // Make sure the money is real and matches the plan and the logged-in user
     if (
       data.status !== "COMPLETED" ||
@@ -70,7 +85,15 @@ export async function POST(request: Request) {
       capture?.amount?.value !== plan.price ||
       capture?.amount?.currency_code !== PREMIUM_CURRENCY
     ) {
-      console.error("PayPal capture did not verify:", data);
+      console.error("PayPal capture did not verify:", {
+        orderStatus: data.status,
+        captureStatus: capture?.status,
+        captureStatusDetails: capture?.status_details,
+        planFound: Boolean(plan),
+        sameUser: orderUser === userId,
+        paidAmount: capture?.amount,
+        expectedAmount: plan ? { value: plan.price, currency_code: PREMIUM_CURRENCY } : null,
+      });
       return NextResponse.json(
         { error: "Payment could not be verified. If you were charged, contact support." },
         { status: 400 },

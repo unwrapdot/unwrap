@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PayPalButtons, PayPalScriptProvider } from "@paypal/react-paypal-js";
-import { ArrowLeft, Check, Crown } from "lucide-react";
+import { ArrowLeft, Check, Clock, Crown } from "lucide-react";
 
 import type { PremiumPlan } from "@/lib/premium";
+import PurchaseConfirmation, { type Receipt } from "./purchase-confirmation";
 
 // Edit this list to match what Premium really includes.
 const PERKS = [
@@ -57,12 +58,26 @@ export default function UpgradeClient({
     plans.find((p) => p.badge === "Best value")?.id ?? plans[0].id,
   );
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  // The plan being paid for, captured when the order is created (so the receipt is always right)
+  const purchasedRef = useRef<PremiumPlan | null>(null);
+  // PayPal took the money but is holding it for review: nothing is granted until it clears
+  const [pending, setPending] = useState<{ orderID: string; planUntilAtStart: string | null } | null>(null);
   // Only draw the PayPal buttons in the browser, never while the server prepares the page
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
   const selected = plans.find((p) => p.id === selectedId) ?? plans[0];
+
+  // The webhook turns Premium on when PayPal clears the payment: notice that here
+  const activated = pending !== null && isPro && planUntil !== pending.planUntilAtStart;
+
+  // While waiting, quietly re-check every 15 seconds
+  useEffect(() => {
+    if (!pending || activated) return;
+    const timer = setInterval(() => router.refresh(), 15000);
+    return () => clearInterval(timer);
+  }, [pending, activated, router]);
 
   return (
     <main className="min-h-screen bg-[#FCFBF9] text-[#292724]">
@@ -80,6 +95,11 @@ export default function UpgradeClient({
         </div>
       </header>
 
+      {receipt ? (
+        <div className="mx-auto max-w-[760px] px-5 pb-24 pt-12 md:px-8">
+          <PurchaseConfirmation receipt={receipt} perks={PERKS} />
+        </div>
+      ) : (
       <div className="mx-auto max-w-[760px] px-5 pb-24 pt-12 md:px-8">
         <div className="mb-8 text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F9EEEE] px-3 py-1.5 text-[10px] font-bold tracking-[1.5px] text-[#B47B80]">
@@ -93,7 +113,7 @@ export default function UpgradeClient({
           </p>
         </div>
 
-        {isPro && planUntil && !done && (
+        {isPro && planUntil && (
           <p className="mx-auto mb-6 max-w-[480px] rounded-xl bg-[#F9EEEE] px-4 py-3 text-center text-[12px] text-[#6B5755]">
             You&apos;re Premium until {formatDate(planUntil)}. Buying a plan adds time on top.
           </p>
@@ -187,13 +207,12 @@ export default function UpgradeClient({
               </span>
             </p>
 
-            {done ? (
-              <div className="rounded-xl bg-[#F4F9F5] px-4 py-5 text-center">
-                <p className="text-[15px] font-semibold text-[#5E8068]">
-                  Payment successful. Welcome to Premium!
-                </p>
-                <p className="mt-1 text-[12px] text-[#9B958E]">Taking you to your dashboard...</p>
-              </div>
+            {pending ? (
+              <PendingNotice
+                orderID={pending.orderID}
+                activated={activated}
+                onCheck={() => router.refresh()}
+              />
             ) : !mounted ? (
               <div className="h-[120px] animate-pulse rounded-xl bg-[#F4F0EB]" />
             ) : (
@@ -210,6 +229,7 @@ export default function UpgradeClient({
                   style={{ layout: "vertical", shape: "pill", label: "pay" }}
                   createOrder={async () => {
                     setError(null);
+                    purchasedRef.current = selected;
                     const { res, data, text } = await postJson("/api/paypal/create-order", {
                       planId: selected.id,
                     });
@@ -226,10 +246,22 @@ export default function UpgradeClient({
                       "/api/paypal/capture-order",
                       { orderID: data.orderID },
                     );
+                    if (result.pending) {
+                      setPending({ orderID: data.orderID, planUntilAtStart: planUntil });
+                      return;
+                    }
                     if (result.ok) {
-                      setDone(true);
-                      router.refresh();
-                      setTimeout(() => router.push("/dashboard"), 1800);
+                      const bought = purchasedRef.current ?? selected;
+                      setReceipt({
+                        orderID: data.orderID,
+                        planName: bought.name,
+                        price: bought.price,
+                        days: bought.days,
+                        credits: bought.credits,
+                        planUntil: typeof result.planUntil === "string" ? result.planUntil : null,
+                        paidAt: new Date().toISOString(),
+                      });
+                      router.refresh(); // update Premium status across the site; the receipt stays put
                     } else {
                       setError(
                         result.error ??
@@ -255,6 +287,55 @@ export default function UpgradeClient({
           </div>
         </div>
       </div>
+      )}
     </main>
+  );
+}
+
+function PendingNotice({
+  orderID,
+  activated,
+  onCheck,
+}: {
+  orderID: string;
+  activated: boolean;
+  onCheck: () => void;
+}) {
+  if (activated) {
+    return (
+      <div role="status" className="rounded-xl bg-[#F4F9F5] px-4 py-5 text-center">
+        <p className="text-[15px] font-semibold text-[#5E8068]">PayPal cleared your payment. Premium is on!</p>
+        <Link
+          href="/dashboard"
+          className="mt-4 inline-block rounded-full bg-[#292724] px-6 py-3 text-[13px] font-semibold text-white"
+        >
+          Create a gift
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div role="status" className="rounded-xl bg-[#FBF0D9] px-4 py-5 text-[#6B4F10]">
+      <p className="flex items-center justify-center gap-2 text-[15px] font-semibold">
+        <Clock size={16} /> Payment received, waiting for PayPal
+      </p>
+      <p className="mt-2 text-center text-[12px] leading-5">
+        PayPal is reviewing this payment before releasing it. You don&apos;t need to pay again.
+        Premium turns on automatically as soon as PayPal clears it, and this page checks for you.
+      </p>
+      <p className="mt-3 text-center font-mono text-[11px]">Order {orderID}</p>
+      <div className="mt-4 flex justify-center gap-2">
+        <button
+          type="button"
+          onClick={onCheck}
+          className="rounded-full border border-[#E3CFA0] bg-white px-5 py-2 text-[12px] font-semibold"
+        >
+          Check now
+        </button>
+        <Link href="/dashboard" className="rounded-full px-5 py-2 text-[12px] font-semibold underline">
+          Back to dashboard
+        </Link>
+      </div>
+    </div>
   );
 }
